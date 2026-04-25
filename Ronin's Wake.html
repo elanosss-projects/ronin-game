@@ -1,0 +1,543 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <link rel="manifest" href="manifest.json">
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>RONIN'S WAKE</title>
+    <style>
+        :root { 
+            --r-red: #ff3e3e; --r-cyan: #00f2ff; --r-gold: #ffcc00; --r-blue: #0044ff; --r-purple: #bc13fe; --r-orange: #ff6600; --r-green: #39ff14; 
+        }
+        * { box-sizing: border-box; font-family: 'Courier New', monospace; margin: 0; padding: 0; touch-action: none; }
+        body, html { width: 100%; height: 100%; background: #050508; overflow: hidden; position: fixed; color: #fff; }
+
+        body::after {
+            content: ""; position: absolute; inset: 0;
+            background: linear-gradient(rgba(18, 16, 16, 0) 50%, rgba(0, 0, 0, 0.1) 50%), 
+                        linear-gradient(90deg, rgba(255, 0, 0, 0.05), rgba(0, 255, 0, 0.02), rgba(0, 0, 255, 0.05));
+            z-index: 5000; pointer-events: none; background-size: 100% 3px, 3px 100%; opacity: 0.7;
+        }
+
+        canvas { display: block; width: 100%; height: 100%; position: absolute; z-index: 10; }
+
+        .overlay {
+            position: absolute; inset: 0; z-index: 2000; 
+            display: flex; flex-direction: column; justify-content: center; align-items: center; 
+            background: #0a0a0c; padding: 5vw; text-align: center; box-sizing: border-box;
+            overflow-y: auto;
+        }
+
+        .glitch-title {
+            font-size: clamp(2rem, 8vw, 4rem); font-weight: 900; letter-spacing: 1.5vw;
+            color: var(--r-cyan); text-transform: uppercase; position: relative;
+            animation: glitch 3s infinite; margin-bottom: 2vh;
+        }
+
+        @keyframes glitch {
+            0% { text-shadow: 2px 0 var(--r-red), -2px 0 var(--r-blue); }
+            2% { text-shadow: -5px 0 var(--r-red), 5px 0 var(--r-blue); }
+            4% { text-shadow: 2px 0 var(--r-red), -2px 0 var(--r-blue); }
+            100% { text-shadow: 2px 0 var(--r-red), -2px 0 var(--r-blue); }
+        }
+
+        .grid { 
+            display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); 
+            gap: 10px; width: 100%; max-width: 900px; margin: 15px 0; 
+        }
+
+        .card { 
+            border: 2px solid #333; padding: 12px; cursor: pointer; 
+            background: #111; text-align: left; position: relative; transition: 0.2s;
+        }
+        .card.selected { border-color: var(--r-cyan); background: #1a1a20; box-shadow: 0 0 15px var(--r-cyan); }
+        .card.maxed { border-color: var(--r-gold) !important; opacity: 0.9; cursor: default; }
+        .card.maxed::after { content: "MAXED"; position: absolute; bottom: 5px; right: 5px; font-size: 0.6rem; color: var(--r-gold); font-weight: 900; }
+        .card .cost { font-size: 0.8rem; color: var(--r-gold); font-weight: bold; display: block; margin-top: 5px; }
+        .card .info { font-size: 0.7rem; color: #888; display: block; }
+        .card .cap-tag { position: absolute; top: 5px; right: 5px; font-size: 0.6rem; color: var(--r-cyan); }
+
+        .ach-list { 
+            width: 100%; max-width: 600px; height: 120px; overflow-y: auto; 
+            text-align: left; background: #000; border: 1px solid #333; padding: 10px; margin-top: 10px; 
+            touch-action: pan-y; -webkit-overflow-scrolling: touch; scroll-behavior: smooth;
+            scrollbar-width: thin; scrollbar-color: var(--r-cyan) #000;
+        }
+        .ach-item { font-size: 0.65rem; margin-bottom: 5px; color: #555; border-bottom: 1px solid #111; padding-bottom: 2px; }
+        .ach-item.done { color: var(--r-green); }
+
+        .quest-box {
+            border: 1px solid var(--r-cyan); background: rgba(0,0,0,0.8); padding: 10px;
+            text-align: left; font-size: 0.7rem; color: #fff; margin-top: 15px; width: 100%; max-width: 400px;
+        }
+        .quest-box h3 { color: var(--r-gold); margin-bottom: 5px; font-size: 0.8rem; letter-spacing: 1px; text-align: center; }
+        .quest-item { display: flex; justify-content: space-between; margin-bottom: 4px; border-bottom: 1px dashed #333; padding-bottom: 2px;}
+        .quest-done { color: var(--r-green); text-decoration: line-through; }
+        #game-quest-box { position: absolute; top: 20px; right: 20px; z-index: 1000; pointer-events: none; width: clamp(150px, 20vw, 250px); }
+
+        #death-screen { display: none; background: rgba(10, 0, 0, 0.98); border: 4px solid var(--r-red); }
+        .death-stat { color: var(--r-gold); font-size: 1.2rem; margin: 5px 0; letter-spacing: 2px; }
+
+        #hud { position: absolute; top: 20px; left: 20px; z-index: 1000; pointer-events: none; width: clamp(180px, 20vw, 300px); }
+        .bar-bg { height: 12px; background: #111; border: 1px solid #fff; margin-bottom: 6px; position: relative; overflow: hidden; }
+        #hp-fill { height: 100%; background: var(--r-red); width: 100%; }
+        #sp-fill { height: 100%; background: var(--r-cyan); width: 0%; }
+        #dash-fill { height: 100%; background: var(--r-gold); width: 100%; } 
+
+        .shop-trigger { position: absolute; top: 110px; left: 20px; z-index: 1100; padding: 10px 20px; background: #000; border: 1px solid var(--r-cyan); color: var(--r-cyan); cursor: pointer; font-size: 0.8rem; }
+        #boss-ui { position: absolute; top: 40px; left: 50%; transform: translateX(-50%); width: 70%; display: none; z-index: 1000; flex-direction: column; align-items: center; }
+        .b-bar { width: 100%; height: 16px; background: #000; border: 2px solid var(--r-red); }
+        #b-fill { height: 100%; background: var(--r-red); width: 100%; }
+
+        .main-button { padding: 12px 30px; background: #fff; color: #000; border: none; font-weight: 900; cursor: pointer; letter-spacing: 1px; margin: 5px; }
+        .hard-button { background: var(--r-red); color: #fff; }
+        #chain-msg { position: absolute; top: 35%; left: 50%; transform: translate(-50%, -50%); color: var(--r-cyan); font-size: 5vw; font-weight: 900; display: none; z-index: 2100; text-shadow: 0 0 15px var(--r-cyan); pointer-events: none; }
+
+        #mobile-controls { position: absolute; inset: 0; z-index: 1500; pointer-events: none; display: none; }
+        .joy-area { position: absolute; bottom: 8%; left: 8%; width: clamp(100px, 15vw, 150px); height: clamp(100px, 15vw, 150px); background: rgba(255,255,255,0.05); border-radius: 50%; pointer-events: auto; }
+        #stick { position: absolute; width: 40%; height: 40%; background: #fff; border-radius: 50%; top: 30%; left: 30%; }
+        .btns { position: absolute; bottom: 8%; right: 8%; display: grid; grid-template-columns: 1fr 1fr; gap: 15px; pointer-events: auto; }
+        .c-btn { width: clamp(60px, 10vw, 90px); height: clamp(60px, 10vw, 90px); border-radius: 50%; border: 2px solid #fff; color: #fff; display: flex; align-items: center; justify-content: center; font-weight: 900; background: rgba(0,0,0,0.4); font-size: 0.7rem; }
+    </style>
+</head>
+<body>
+
+    <div id="start-screen" class="overlay">
+        <div class="glitch-title">RONIN'S WAKE</div>
+        <p id="total-souls" style="color:var(--r-gold); margin-bottom: 1vh;">SOULS: 0</p>
+        
+        <div class="grid">
+            <div class="card selected" onclick="selectChar('drifter', 0, this)">DRIFTER<span class="info">Bum character lowkey...</span></div>
+            <div class="card" onclick="selectChar('shinobi', 1875, this)">SHINOBI<span class="info">AGILE ninja character, good for dodging!</span><span class="cost">1875</span></div>
+            <div class="card" onclick="selectChar('vanguard', 5250, this)">VANGUARD<span class="info">TANKY.</span><span class="cost">5250</span></div>
+            <div class="card" onclick="selectChar('bushi', 8250, this)">BUSHI<span class="info">HEAVY DUTY machine but bunz for bosses</span><span class="cost">8250</span></div>
+            <div class="card" onclick="selectChar('kensei', 11250, this)">KENSEI<span class="info">ELITE samurai with custom ability!</span><span class="cost">11250</span></div>
+            <div class="card" onclick="selectChar('yorichi', 26250, this)">YORICHI<span class="info">"What is the value of a life to you?"</span><span class="cost">26250</span></div>
+        </div>
+
+        <div class="ach-list" id="ach-container"></div>
+        
+        <div class="quest-box" id="start-quest-box"></div>
+
+        <div style="margin-top:15px;">
+            <button class="main-button" onclick="bootGame(false)">BEGIN MISSION.</button>
+            <button class="main-button hard-button" onclick="bootGame(true)">TRUE TEST OF A RONIN.</button>
+        </div>
+    </div>
+
+    <div id="death-screen" class="overlay">
+        <h1 style="color:var(--r-red); font-size: 3rem; margin-bottom: 20px; font-style: italic;">MISSION FAILED</h1>
+        <div class="death-stat" id="death-souls">SOULS REAPED: 0</div>
+        <div class="death-stat" id="death-yen">YEN EARNED: 0</div>
+        <div class="death-stat" id="death-time">RUNTIME: 0s</div>
+        <button class="main-button" style="margin-top:30px;" onclick="location.reload()">REINCARNATE</button>
+    </div>
+
+    <div id="shop-ui" class="overlay" style="display:none; background: rgba(5, 5, 10, 0.98);">
+        <h2 style="color:var(--r-cyan); margin-bottom: 15px; letter-spacing: 4px;">\_ARMORY_/</h2>
+        <div class="grid">
+            <div class="card" onclick="buy('plasma_blades', 12000)">PLASMA BLADES<span class="cost">¥12K</span></div>
+            <div class="card" onclick="buy('gravity_hammer', 30000)">GRAVITY HAMMER<span class="cost">¥30K</span></div>
+            <div class="card" onclick="buy('void_axe', 45000)">VOID AXE<span class="cost">¥45K</span></div>
+            <div class="card" onclick="buy('photon_shield', 36000)">PHOTON SHIELD<span class="cost">¥36K</span></div>
+            <div class="card" onclick="buy('dragon_breath', 75000)">DRAGON BREATH<span class="cost">¥75K</span></div>
+            <div class="card" id="upg-kinetic" onclick="buy('kinetic_battery', 2000)">KINETIC BATT.<span class="cap-tag" id="cap-kinetic">0/5</span><span class="cost">¥2K</span></div>
+            <div class="card" id="upg-reflex" onclick="buy('reflex_stim', 3000)">REFLEX STIM<span class="cap-tag" id="cap-reflex">0/5</span><span class="cost">¥3K</span></div>
+            <div class="card" id="upg-nano" onclick="buy('nano', 1500)">NANO-CORE<span class="cap-tag" id="cap-nano">0/5</span><span class="cost">¥1.5K</span></div>
+        </div>
+        <button class="main-button" onclick="closeShop()">RESUME</button>
+    </div>
+
+    <div id="hud">
+        <div class="bar-bg"><div id="hp-fill"></div></div>
+        <div class="bar-bg" style="height:6px; border-color:var(--r-cyan);"><div id="sp-fill"></div></div>
+        <div class="bar-bg" style="height:4px; border-color:var(--r-gold);"><div id="dash-fill"></div></div>
+        <div id="run-yen" style="color:var(--r-gold); font-size:0.8rem; margin-top:5px;">¥ 0</div>
+        <div id="run-lvl" style="color:var(--r-cyan); font-size:0.7rem;">LVL: 1 / 70</div>
+    </div>
+    
+    <div class="quest-box" id="game-quest-box" style="display:none;"></div>
+
+    <button class="shop-trigger" onclick="openShop()">SHOP</button>
+    <div id="chain-msg">CHAIN x1</div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="boss-ui">
+        <div id="boss-name" style="color:var(--r-red); font-size:12px; margin-bottom:5px;">NULL</div>
+        <div class="b-bar"><div id="b-fill"></div></div>
+    </div>
+
+    <div id="mobile-controls">
+        <div class="joy-area" id="joy-base"><div id="stick"></div></div>
+        <div class="btns">
+            <div class="c-btn" id="btn-dash">DASH</div>
+            <div class="c-btn" id="btn-parry" style="color:var(--r-cyan);">PARRY</div>
+            <div class="c-btn" id="btn-slice" style="color:var(--r-red); font-size:1.1rem;">SLICE</div>
+            <div class="c-btn" id="btn-ult" style="color:var(--r-gold);">ULT</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas'), ctx = canvas.getContext('2d');
+let gameActive = false, paused = false, hardMode = false;
+let souls = parseInt(localStorage.getItem('ronin_souls')) || 0;
+let yen = 0, reaped = 0, startTime = 0;
+let ownedWeaponsList = JSON.parse(localStorage.getItem('ronin_weapons')) || ['standard'];
+let enemies = [], slices = [], joyX = 0, joyY = 0, joyActive = false, angle = 0;
+let bossActive = false, weapon = 'standard', level = 1, pChain = 0, pTimer = 0, shake = 0, dashCD = 0;
+
+let achievements = JSON.parse(localStorage.getItem('ronin_ach')) || {
+    'GOD_SLAYER': false, 'UNTOUCHABLE': false, 'YEN_KING': false, 
+    'PARRY_DEMON': false, 'MAX_SYNC': false, 'ENDLESS_VOID': false, 
+    'GHOST_BLADE': false, 'VOID_WALKER': false, 'COLLECTOR': false, 'HARDCORE_RONIN': false
+};
+
+let upgrades = { kinetic: 0, reflex: 0, nano: 0 };
+const player = { x: 0, y: 0, speed: 5.5, hp: 150, maxHp: 150, sp: 0, baseDmg: 1, range: 170, invul: 0, pWindow: 0, spMult: 1, tookDmgThisBoss: false };
+
+const weapons = {
+    'standard': { color: '#00f2ff', ult: 'circle', mult: 1 },
+    'plasma_blades': { color: '#00ffff', ult: 'whirlwind', mult: 4.5 },
+    'gravity_hammer': { color: '#ff6600', ult: 'quake', mult: 7.0 },
+    'void_axe': { color: '#bc13fe', ult: 'rift', mult: 6.0 },
+    'photon_shield': { color: '#ffcc00', ult: 'flare', mult: 2.0 },
+    'dragon_breath': { color: '#ff3e3e', ult: 'inferno', mult: 15.0 }
+};
+
+// QUEST SYSTEM VARIABLES
+const TWELVE_HOURS = 12 * 60 * 60 * 1000;
+const questPool = [
+    { type: 'reap', target: 100, desc: 'Reap 100 Enemies' },
+    { type: 'reap', target: 250, desc: 'Reap 250 Enemies' },
+    { type: 'yen', target: 20000, desc: 'Earn ¥20,000' },
+    { type: 'yen', target: 45000, desc: 'Earn ¥45,000' },
+    { type: 'parry', target: 15, desc: 'Perform 15 Parries' },
+    { type: 'parry', target: 30, desc: 'Perform 30 Parries' },
+    { type: 'boss', target: 10, desc: 'Defeat 10 Bosses' },
+    { type: 'boss', target: 5, desc: 'Defeat 5 Bosses' },
+    { type: 'ult', target: 3, desc: 'Use Ultimate 3 Times' },
+    { type: 'dash', target: 30, desc: 'Dash 30 Times' },
+    { type: 'dash', target: 75, desc: 'Dash 75 Times' },
+    { type: 'level', target: 30, desc: 'Reach LVL 30 in a run' },
+    { type: 'level', target: 70, desc: 'Reach LVL 70 in a run' }
+];
+
+let quests = JSON.parse(localStorage.getItem('ronin_quests')) || [];
+let questTime = parseInt(localStorage.getItem('ronin_quest_time')) || 0;
+let questRewarded = localStorage.getItem('ronin_quest_rewarded') === 'true';
+
+function initQuests() {
+    let now = Date.now();
+    if (now - questTime > TWELVE_HOURS || quests.length !== 3) {
+        quests = [];
+        let pool = [...questPool];
+        for(let i=0; i<3; i++) {
+            let idx = Math.floor(Math.random() * pool.length);
+            quests.push({ ...pool[idx], progress: 0 });
+            pool.splice(idx, 1);
+        }
+        questTime = now;
+        questRewarded = false;
+        localStorage.setItem('ronin_quests', JSON.stringify(quests));
+        localStorage.setItem('ronin_quest_time', questTime);
+        localStorage.setItem('ronin_quest_rewarded', questRewarded);
+    }
+    renderQuests();
+}
+
+function renderQuests() {
+    let html = `<h3>DAILY CONTRACTS</h3>`;
+    let allDone = true;
+    quests.forEach(q => {
+        let done = q.progress >= q.target;
+        if (!done) allDone = false;
+        html += `<div class="quest-item ${done ? 'quest-done' : ''}">
+            <span>${q.desc}</span> <span>${Math.min(q.progress, q.target)}/${q.target}</span>
+        </div>`;
+    });
+    
+    let timeRemaining = TWELVE_HOURS - (Date.now() - questTime);
+    let hrs = Math.floor(timeRemaining / (1000 * 60 * 60));
+    let mins = Math.floor((timeRemaining % (1000 * 60 * 60)) / (1000 * 60));
+    html += `<div style="text-align:center; font-size:0.6rem; color:#888; margin-top:5px;">Resets in: ${hrs}h ${mins}m</div>`;
+    
+    if (allDone && !questRewarded) {
+        html += `<div style="color:var(--r-gold); text-align:center; margin-top:5px; animation: glitch 2s infinite;">+1000 SOULS REWARDED!</div>`;
+    }
+
+    let startBox = document.getElementById('start-quest-box');
+    let gameBox = document.getElementById('game-quest-box');
+    if(startBox) startBox.innerHTML = html;
+    if(gameBox) gameBox.innerHTML = html;
+}
+
+function progressQuest(type, amount) {
+    let updated = false;
+    let allDone = true;
+    quests.forEach(q => {
+        if (q.type === type && q.progress < q.target) {
+            if(type === 'level') q.progress = Math.max(q.progress, amount);
+            else q.progress += amount;
+            updated = true;
+        }
+        if (q.progress < q.target) allDone = false;
+    });
+
+    if (updated) {
+        localStorage.setItem('ronin_quests', JSON.stringify(quests));
+        if (allDone && !questRewarded) {
+            souls += 1000;
+            questRewarded = true;
+            localStorage.setItem('ronin_souls', souls);
+            localStorage.setItem('ronin_quest_rewarded', questRewarded);
+            document.getElementById('total-souls').innerText = `SOULS: ${souls}`;
+        }
+        renderQuests();
+    }
+}
+setInterval(renderQuests, 60000); // Update timer every minute
+
+function resize() { canvas.width = window.innerWidth; canvas.height = window.innerHeight; }
+window.addEventListener('resize', resize); resize();
+
+function renderAchievements() {
+    const cont = document.getElementById('ach-container');
+    cont.innerHTML = '<p style="font-size: 0.6rem; color: var(--r-cyan); margin-bottom: 5px;">[ ACHIEVEMENTS ]</p>';
+    Object.keys(achievements).forEach(key => {
+        const div = document.createElement('div');
+        div.className = `ach-item ${achievements[key] ? 'done' : ''}`;
+        div.innerText = `${achievements[key] ? '[✓]' : '[ ]'} ${key.replace('_', ' ')}`;
+        cont.appendChild(div);
+    });
+    document.getElementById('total-souls').innerText = `SOULS: ${souls}`;
+}
+renderAchievements();
+
+function triggerDeath() {
+    gameActive = false; souls += reaped;
+    localStorage.setItem('ronin_souls', souls);
+    document.getElementById('death-screen').style.display = 'flex';
+    document.getElementById('death-souls').innerText = `SOULS REAPED: ${reaped}`;
+    document.getElementById('death-yen').innerText = `YEN EARNED: ¥${Math.floor(yen)}`;
+    document.getElementById('death-time').innerText = `RUNTIME: ${Math.floor((Date.now() - startTime)/1000)}s`;
+    document.getElementById('game-quest-box').style.display = 'none';
+}
+
+function selectChar(type, req, el) {
+    if(souls < req) return;
+    document.querySelectorAll('#start-screen .card').forEach(c => c.classList.remove('selected'));
+    el.classList.add('selected');
+    if(type === 'drifter') { player.maxHp = 200; player.baseDmg = 2.0; player.speed = 5.5; }
+    if(type === 'shinobi') { player.maxHp = 450; player.baseDmg = 3.5; player.speed = 9.0; }
+    if(type === 'vanguard') { player.maxHp = 750; player.baseDmg = 5.0; player.speed = 3.8; }
+    if(type === 'bushi') { player.maxHp = 700; player.baseDmg = 4.0; player.speed = 4.8; }
+    if(type === 'kensei') { player.maxHp = 1000; player.baseDmg = 6.0; player.speed = 5.5; }
+    if(type === 'yorichi') { player.maxHp = 2000; player.baseDmg = 20.0; player.range = 350; player.speed = 7.5; }
+    player.hp = player.maxHp;
+}
+
+function buy(item, cost) {
+    if(yen < cost) return;
+    let upgKey = item.split('_')[0]; 
+    if(upgrades[upgKey] !== undefined) {
+        if(upgrades[upgKey] < 5) {
+            upgrades[upgKey]++;
+            if(upgKey === 'kinetic') player.spMult += 0.25;
+            if(upgKey === 'reflex') player.speed += 0.8;
+            if(upgKey === 'nano') { player.maxHp += 500; player.hp += 500; }
+            yen -= cost;
+        }
+    } else if(weapons[item]) { 
+        weapon = item;
+        if(!ownedWeaponsList.includes(item)) ownedWeaponsList.push(item);
+        yen -= cost; 
+    }
+    updateUI();
+}
+
+function triggerUltimate() {
+    if(player.sp =  0; shake = 80;
+ const type = weapons[weapon].ult;
+    slices.push({ type: 'flash', l: 1, c: weapons[weapon].color });
+    if(type === 'whirlwind') enemies.forEach(e => e.hp -= 20000);
+    if(type === 'quake') enemies.forEach(e => { e.hp -= 25000; player.invul = 60; });
+    if(type === 'rift') enemies.forEach(e => { e.x = player.x; e.y = player.y; e.hp -= 18000; });
+    if(type === 'flare') { enemies.forEach(e => e.hp -= 12000); player.invul = 300; }
+    if(type === 'inferno') enemies.forEach(e => e.hp -= 60000);
+    if(type === 'circle') enemies.forEach(e => e.hp -= 8000);
+    slices.push({ type: 'burst', x: player.x, y: player.y, a: 0, r: 2000, l: 1, c: weapons[weapon].color });
+}
+
+function update() {
+    if(!gameActive || paused) return;
+    if(player.hp <= 0) { triggerDeath(); return; }
+
+    player.invul--; player.pWindow--; dashCD--; if(shake > 0) shake *= 0.9;
+    if(pTimer > 0) { pTimer--; if(pTimer === 0) { pChain = 0; document.getElementById('chain-msg').style.display = 'none'; } }
+    
+    if(reaped > level * 10 && level < 70) { 
+        level++; 
+        progressQuest('level', level); 
+    }
+    
+    let hpMult = hardMode ? 3.0 : 1.0;
+    let spdMult = hardMode ? 1.6 : 1.0;
+
+    if(!bossActive && Math.random() < 0.05 && enemies.length < 12) {
+        let r = Math.random();
+        let type = r < 0.1 ? 'revenant' : (r < 0.3 ? 'stalker' : 'mob');
+        enemies.push({ x: Math.random()*canvas.width, y: -50, hp: (type==='revenant'?250:(type==='stalker'?70:100+(level*40))) * hpMult, type: type, size: type==='stalker'?24:32, timer: 0 });
+    }
+
+    if(!bossActive && reaped > 0) {
+        if(reaped % 400 === 0) { enemies.push({ x: canvas.width/2, y: -150, hp: 260000 * hpMult, maxHp: 260000 * hpMult, type: 'boss', name: 'ASTRAL_SERAPH', size: 190 }); player.tookDmgThisBoss = false; }
+        else if(reaped % 150 === 0) { enemies.push({ x: canvas.width/2, y: -150, hp: 130000 * hpMult, maxHp: 130000 * hpMult, type: 'boss', name: 'VOID_SENTINEL', size: 165 }); player.tookDmgThisBoss = false; }
+        else if(reaped % 50 === 0) { enemies.push({ x: canvas.width/2, y: -100, hp: 35000 * hpMult, maxHp: 35000 * hpMult, type: 'boss', name: 'ONI_SHOGUN', size: 115 }); player.tookDmgThisBoss = false; }
+    }
+
+    if(joyActive) {
+        player.x += joyX * player.speed; player.y += joyY * player.speed;
+        player.x = Math.max(20, Math.min(canvas.width-20, player.x));
+        player.y = Math.max(20, Math.min(canvas.height-20, player.y));
+    }
+
+    enemies = enemies.filter(en => {
+        let dx = player.x-en.x, dy = player.y-en.y, d = Math.sqrt(dx*dx+dy*dy);
+        let sMod = en.type === 'boss' ? 2.5 : (en.type === 'stalker' ? 8.5 : 4.3);
+        en.x += (dx/d * sMod) * spdMult; en.y += (dy/d * sMod) * spdMult;
+
+        if(d < en.size) {
+            if(player.pWindow > 0 && !hardMode) {
+                pChain++; pTimer = 100;
+                progressQuest('parry', 1);
+                
+                if(pChain % 5 === 0) {
+                    shake = 40;
+                    slices.push({ type: 'burst', x: player.x, y: player.y, a: 0, r: 800, l: 1, c: '#fff' });
+                    enemies.forEach(e => {
+                        let edist = Math.sqrt((e.x-player.x)**2+(e.y-player.y)**2);
+                        if(edist < 800) e.hp -= 5000;
+                    });
+                }
+
+                document.getElementById('chain-msg').innerText = `CHAIN x${pChain}`;
+                document.getElementById('chain-msg').style.display = 'block';
+                player.sp = Math.min(100, player.sp + (20 * player.spMult));
+                en.hp -= 6000; player.pWindow = 0; player.invul = 25;
+            } else if(player.invul <= 0) {
+                player.hp -= (en.type === 'boss' ? 80 : 35) * (hardMode ? 1.5 : 1.0);
+                player.invul = 45; player.tookDmgThisBoss = true;
+            }
+        }
+        if(en.hp <= 0) { 
+            reaped++; 
+            let yenGain = en.type==='boss' ? 12000 : 150;
+            yen += yenGain; 
+            progressQuest('reap', 1);
+            progressQuest('yen', yenGain);
+            if(en.type === 'boss') progressQuest('boss', 1);
+            return false; 
+        }
+        return true;
+    });
+
+    slices.forEach(s => s.l -= 0.04); slices = slices.filter(s => s.l > 0);
+    updateUI();
+}
+
+function draw() {
+    ctx.setTransform(1,0,0,1,0,0);
+    ctx.fillStyle = '#050508'; ctx.fillRect(0,0,canvas.width,canvas.height);
+    if(shake > 1) ctx.translate(Math.random()*shake-shake/2, Math.random()*shake-shake/2);
+    
+    enemies.forEach(en => {
+        ctx.strokeStyle = en.type === 'boss' ? '#f34' : '#bc13fe'; ctx.lineWidth = en.type === 'boss' ? 8 : 3;
+        ctx.strokeRect(en.x-en.size/2, en.y-en.size/2, en.size, en.size);
+    });
+
+    slices.forEach(s => {
+        ctx.save(); ctx.globalAlpha = s.l;
+        if(s.type === 'flash') { ctx.fillStyle = s.c; ctx.fillRect(0,0,canvas.width,canvas.height); }
+        else if(s.type === 'burst') { ctx.strokeStyle = s.c; ctx.lineWidth = 40 * s.l; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (1.1 - s.l), 0, Math.PI * 2); ctx.stroke(); }
+        else { ctx.strokeStyle = s.c; ctx.lineWidth = 15 * s.l; ctx.beginPath(); ctx.arc(s.x, s.y, s.r * (1.1-s.l), s.a-1, s.a+1); ctx.stroke(); }
+        ctx.restore();
+    });
+
+    ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(angle);
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(20,0); ctx.lineTo(-10,10); ctx.lineTo(-10,-10); ctx.fill();
+    ctx.restore();
+}
+
+function updateUI() {
+    document.getElementById('hp-fill').style.width = Math.max(0, (player.hp/player.maxHp*100)) + "%";
+    document.getElementById('sp-fill').style.width = player.sp + "%";
+    document.getElementById('dash-fill').style.width = Math.min(100, Math.max(0, (120 - dashCD) / 120 * 100)) + "%";
+    
+    document.getElementById('run-yen').innerText = `¥ ${Math.floor(yen)}`;
+    document.getElementById('run-lvl').innerText = `LVL: ${level} / 70`;
+    
+    for(let key in upgrades) {
+        const card = document.getElementById(`upg-${key}`);
+        const cap = document.getElementById(`cap-${key}`);
+        if(card) {
+            cap.innerText = `${upgrades[key]}/5`;
+            if(upgrades[key] >= 5) card.classList.add('maxed');
+        }
+    }
+    const b = enemies.find(e => e.type === 'boss');
+    if(b) {
+        document.getElementById('boss-ui').style.display = 'flex';
+        document.getElementById('boss-name').innerText = b.name;
+        document.getElementById('b-fill').style.width = (b.hp/b.maxHp*100) + "%";
+        bossActive = true;
+    } else { document.getElementById('boss-ui').style.display = 'none'; bossActive = false; }
+}
+
+function bootGame(mode) {
+    hardMode = mode; startTime = Date.now(); gameActive = true; 
+    document.getElementById('start-screen').style.display = 'none';
+    document.getElementById('game-quest-box').style.display = 'block';
+    document.getElementById('mobile-controls').style.display = 'block';
+    if(hardMode) document.getElementById('btn-parry').style.opacity = '0.1';
+    player.x = canvas.width/2; player.y = canvas.height/2; loop();
+}
+
+function openShop() { paused = true; document.getElementById('shop-ui').style.display = 'flex'; }
+function closeShop() { paused = false; document.getElementById('shop-ui').style.display = 'none'; loop(); }
+function loop() { if(gameActive && !paused) { update(); draw(); requestAnimationFrame(loop); } }
+
+document.getElementById('btn-slice').addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    slices.push({ type:'norm', x: player.x, y: player.y, a: angle, r: player.range, l: 1, c: weapons[weapon].color });
+    enemies.forEach(en => { if(Math.sqrt((en.x-player.x)**2+(en.y-player.y)**2) < player.range) en.hp -= 120 * weapons[weapon].mult; });
+    player.sp = Math.min(100, player.sp + (5 * player.spMult));
+});
+document.getElementById('btn-parry').addEventListener('touchstart', (e) => { e.preventDefault(); if(!hardMode) player.pWindow = 30; });
+
+document.getElementById('btn-dash').addEventListener('touchstart', (e) => { 
+    e.preventDefault(); if(dashCD > 0) return;
+    player.x += joyX*200; player.y += joyY*200; player.invul = 30; 
+    dashCD = 120; 
+    progressQuest('dash', 1);
+});
+
+document.getElementById('btn-ult').addEventListener('touchstart', (e) => { 
+    e.preventDefault(); 
+    if(player.sp >= 100) progressQuest('ult', 1);
+    triggerUltimate(); 
+});
+
+const jb = document.getElementById('joy-base'), st = document.getElementById('stick');
+jb.addEventListener('touchmove', e => {
+    e.preventDefault(); const t = e.touches[0], r = jb.getBoundingClientRect();
+    const dx = t.clientX - (r.left + r.width/2), dy = t.clientY - (r.top + r.height/2);
+    angle = Math.atan2(dy, dx); joyX = Math.cos(angle); joyY = Math.sin(angle);
+    st.style.transform = `translate(${joyX*35}px, ${joyY*35}px)`; joyActive = true;
+});
+jb.addEventListener('touchend', () => { joyActive = false; st.style.transform = ''; });
+
+// INIT INITIAL SYSTEMS
+initQuests();
+    </script>
+</body>
+</html>
