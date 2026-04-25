@@ -1,0 +1,9 @@
+{
+  "name": "Ronin's Wake",
+  "short_name": "Ronin",
+  "start_url": ".",
+  "display": "fullscreen",
+  "background_color": "#050508",
+  "theme_color": "#00f2ff",
+  "orientation": "portrait"
+}
